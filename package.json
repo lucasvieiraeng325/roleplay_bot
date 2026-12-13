@@ -1,0 +1,29 @@
+{
+  "name": "roleplay_bot",
+  "version": "1.0.0",
+  "description": "Bot de WhatsApp (Baileys) para administrar mesas de RPG: dados e fichas",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasvieiraeng325/roleplay_bot.git"
+  },
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/lucasvieiraeng325/roleplay_bot/issues"
+  },
+  "homepage": "https://github.com/lucasvieiraeng325/roleplay_bot#readme",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.1",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

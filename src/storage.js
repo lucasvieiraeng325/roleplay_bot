@@ -1,0 +1,34 @@
+import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** Guarda os dados de cada grupo em um arquivo JSON separado. */
+export class Storage {
+  constructor (dir) {
+    this.dir = dir
+    this.cache = new Map()
+    mkdirSync(dir, { recursive: true })
+  }
+
+  file (groupId) {
+    return join(this.dir, groupId.replace(/[^a-zA-Z0-9_.-]/g, '_') + '.json')
+  }
+
+  get (groupId) {
+    if (this.cache.has(groupId)) return this.cache.get(groupId)
+    const path = this.file(groupId)
+    let data = { gm: null, characters: {}, aliases: {} }
+    if (existsSync(path)) {
+      data = { ...data, ...JSON.parse(readFileSync(path, 'utf8')) }
+    }
+    this.cache.set(groupId, data)
+    return data
+  }
+
+  save (groupId) {
+    const data = this.get(groupId)
+    const path = this.file(groupId)
+    const tmp = path + '.tmp'
+    writeFileSync(tmp, JSON.stringify(data, null, 2))
+    renameSync(tmp, path)
+  }
+}
