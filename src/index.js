@@ -1,6 +1,7 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  downloadMediaMessage,
   fetchLatestBaileysVersion,
   isJidGroup,
   jidNormalizedUser,
@@ -10,6 +11,7 @@ import makeWASocket, {
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Storage } from './storage.js'
 import { RpgBot } from './commands.js'
@@ -53,7 +55,22 @@ function extractText (message) {
     m.videoMessage?.caption || ''
   const ctxInfo = m.extendedTextMessage?.contextInfo || m.imageMessage?.contextInfo || m.videoMessage?.contextInfo
   const mentions = (ctxInfo?.mentionedJid || []).map(j => jidNormalizedUser(j))
-  return { text, mentions }
+  // imagem da própria mensagem ou da mensagem respondida (para o !avatar)
+  let image = null
+  if (m.imageMessage) image = { own: true }
+  else if (ctxInfo?.quotedMessage) {
+    const quoted = normalizeMessageContent(ctxInfo.quotedMessage)
+    if (quoted?.imageMessage) image = { quoted: { message: quoted, stanzaId: ctxInfo.stanzaId, participant: ctxInfo.participant } }
+  }
+  return { text, mentions, image }
+}
+
+async function downloadImage (sock, msg, image) {
+  if (!image) return null
+  const target = image.own
+    ? msg
+    : { key: { remoteJid: msg.key.remoteJid, id: image.quoted.stanzaId, participant: image.quoted.participant }, message: image.quoted.message }
+  return downloadMediaMessage(target, 'buffer', {}, { logger, reuploadRequest: sock.updateMediaMessage })
 }
 
 async function start () {
@@ -125,7 +142,7 @@ async function onMessage (sock, msg) {
     }
     return
   }
-  const { text, mentions } = extractText(msg.message)
+  const { text, mentions, image } = extractText(msg.message)
   if (!text) return
   if (DEBUG || /^[!/]/.test(text.trim())) {
     console.log(`📩 [${msg.key.remoteJid}] ${msg.pushName || msg.key.participant || ''}: ${text.slice(0, 80)}`)
@@ -147,6 +164,7 @@ async function onMessage (sock, msg) {
     pushName: msg.pushName,
     text,
     mentions,
+    getImage: () => downloadImage(sock, msg, image),
     isAdmin: async () => {
       if (!isGroup) return false
       const meta = await groupMeta(sock, chatId)
@@ -157,6 +175,9 @@ async function onMessage (sock, msg) {
   })
 
   if (reply) {
+    if (reply.image && existsSync(reply.image)) {
+      rememberSent(await sock.sendMessage(chatId, { image: { url: reply.image } }, { quoted: msg }))
+    }
     const sent = await sock.sendMessage(chatId, { text: reply.text, mentions: reply.mentions || [] }, { quoted: msg })
     rememberSent(sent)
     console.log('   ↳ respondido')

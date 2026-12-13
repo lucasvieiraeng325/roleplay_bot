@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Guarda os dados de cada grupo em um arquivo JSON separado. */
@@ -22,6 +22,23 @@ export class Storage {
     }
     this.cache.set(groupId, data)
     return data
+  }
+
+  /** Salva a imagem do avatar e retorna o nome do arquivo. */
+  saveImage (groupId, userId, buffer) {
+    const dir = join(this.dir, 'avatars')
+    mkdirSync(dir, { recursive: true })
+    const name = `${groupId}_${userId}`.replace(/[^a-zA-Z0-9_.-]/g, '_') + '.jpg'
+    writeFileSync(join(dir, name), buffer)
+    return name
+  }
+
+  imagePath (name) {
+    return join(this.dir, 'avatars', name)
+  }
+
+  removeImage (name) {
+    rmSync(this.imagePath(name), { force: true })
   }
 
   save (groupId) {
