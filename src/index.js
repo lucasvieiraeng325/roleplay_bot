@@ -17,6 +17,7 @@ import { RpgBot } from './commands.js'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const AUTH_DIR = process.env.AUTH_DIR || join(ROOT, 'auth')
 const DATA_DIR = process.env.DATA_DIR || join(ROOT, 'data')
+const DEBUG = !!process.env.DEBUG
 const PAIRING_NUMBER = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '')
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' })
@@ -31,6 +32,17 @@ async function groupMeta (sock, jid) {
   metaCache.set(jid, { meta, at: Date.now() })
   return meta
 }
+
+// mensagens enviadas pelo bot, para reenviar quando alguém do grupo pedir
+// (sem isso a resposta pode aparecer como "Aguardando mensagem" no celular)
+const sentMessages = new Map()
+function rememberSent (msg) {
+  if (!msg?.key?.id) return
+  sentMessages.set(msg.key.id, msg.message)
+  if (sentMessages.size > 500) sentMessages.delete(sentMessages.keys().next().value)
+}
+
+const startedAt = Math.floor(Date.now() / 1000)
 
 function extractText (message) {
   const m = normalizeMessageContent(message)
@@ -54,7 +66,9 @@ async function start () {
     logger,
     browser: Browsers.ubuntu('RPG Bot'),
     markOnlineOnConnect: false,
-    syncFullHistory: false
+    syncFullHistory: false,
+    getMessage: async key => sentMessages.get(key.id),
+    cachedGroupMetadata: async jid => metaCache.get(jid)?.meta
   })
 
   sock.ev.on('creds.update', saveCreds)
@@ -88,21 +102,34 @@ async function start () {
   })
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return
     for (const msg of messages) {
+      // 'append' também chega com mensagens novas recebidas logo após (re)conectar;
+      // ignoramos só as que são de antes do bot iniciar
+      const ts = Number(msg.messageTimestamp || 0)
+      if (type !== 'notify' && ts < startedAt - 30) continue
       try {
         await onMessage(sock, msg)
       } catch (err) {
-        logger.error({ err }, 'erro ao processar mensagem')
+        console.error('❌ Erro ao processar mensagem:', err)
       }
     }
   })
 }
 
 async function onMessage (sock, msg) {
-  if (!msg.message || msg.key.remoteJid === 'status@broadcast') return
+  if (msg.key.remoteJid === 'status@broadcast') return
+  if (sentMessages.has(msg.key.id)) return // resposta do próprio bot
+  if (!msg.message) {
+    if (msg.messageStubType === 2) { // CIPHERTEXT: não foi possível descriptografar
+      console.log(`⚠️ Não consegui ler uma mensagem de ${msg.key.participant || msg.key.remoteJid} (erro de criptografia; ela costuma chegar certo nas próximas).`)
+    }
+    return
+  }
   const { text, mentions } = extractText(msg.message)
   if (!text) return
+  if (DEBUG || /^[!/]/.test(text.trim())) {
+    console.log(`📩 [${msg.key.remoteJid}] ${msg.pushName || msg.key.participant || ''}: ${text.slice(0, 80)}`)
+  }
 
   const chatId = msg.key.remoteJid
   const isGroup = !!isJidGroup(chatId)
@@ -130,7 +157,9 @@ async function onMessage (sock, msg) {
   })
 
   if (reply) {
-    await sock.sendMessage(chatId, { text: reply.text, mentions: reply.mentions || [] }, { quoted: msg })
+    const sent = await sock.sendMessage(chatId, { text: reply.text, mentions: reply.mentions || [] }, { quoted: msg })
+    rememberSent(sent)
+    console.log('   ↳ respondido')
   }
 }
 

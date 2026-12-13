@@ -86,6 +86,16 @@ Classe: Guerreiro
 Cada jogador só altera o nome e o inventário do próprio personagem. O GM pode
 alterar os de qualquer um marcando o jogador (ex.: `!inv add Anel @fulano`).
 
+## Problemas comuns
+
+- **O bot não responde no grupo:** veja o terminal. Cada comando recebido aparece como `📩 [grupo] nome: !comando`.
+  - Se nada aparece, o bot não está recebendo a mensagem: confira se apareceu `✅ Bot conectado ao WhatsApp!`
+    e se o número do bot está no grupo. Para ver todas as mensagens recebidas, inicie com `DEBUG=1`
+    (no PowerShell: `$env:DEBUG="1"; npm start`).
+  - Se aparece `⚠️ Não consegui ler uma mensagem`, mande o comando de novo depois de alguns segundos.
+  - Se aparece um erro (`❌`), envie o erro completo para quem mantém o bot.
+- **Sessão encerrada:** apague a pasta `auth/` e escaneie o QR code de novo.
+
 ## Testes
 
 ```bash
