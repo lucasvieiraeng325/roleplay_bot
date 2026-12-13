@@ -7,9 +7,70 @@ Este guia usa **Ubuntu 24.04** (ou 22.04). Qualquer plano básico serve: o bot u
 > ⚠️ Não deixe o bot rodando no computador e no VPS ao mesmo tempo com a mesma sessão.
 > Pare o bot do computador (Ctrl+C) antes de ligar o do VPS.
 
+## Usando a Oracle Cloud (plano gratuito)
+
+Na Oracle Cloud o acesso é por **chave SSH** (não por senha) e o usuário é `ubuntu`, não `root`.
+
+**Criar a instância**
+
+1. Entre em **cloud.oracle.com** e abra o menu ☰ > **Compute** > **Instances** > **Create instance**.
+2. **Name:** `roleplay-bot`.
+3. **Image and shape** > **Edit**:
+   - **Change image** > **Ubuntu** > **Canonical Ubuntu 24.04** (a versão normal, não a *Minimal*).
+   - **Change shape**: escolha uma marcada como *Always Free-eligible*:
+     - **VM.Standard.E2.1.Micro** (AMD, 1 GB de RAM), em *Specialty and previous generation*, ou
+     - **VM.Standard.A1.Flex** (Ampere/ARM) com 1 OCPU e 6 GB. Se der *Out of capacity*, use a E2.1.Micro.
+4. **Networking:** deixe criar uma rede nova (VCN) e mantenha **Assign a public IPv4 address** marcado.
+   O bot não precisa de nenhuma porta aberta.
+5. **Add SSH keys:** escolha **Generate a key pair for me** e clique em **Save private key**.
+   Guarde esse arquivo `.key`: sem ele não dá para entrar no servidor.
+6. Clique em **Create** e espere o status ficar **Running**. Copie o **Public IP address**.
+
+**Entrar no servidor (PowerShell do Windows)**
+
+Mova a chave baixada para a pasta `.ssh` e deixe só você com acesso a ela
+(senão o `ssh` recusa a chave). Troque o nome do arquivo pelo que você baixou:
+
+```bash
+mkdir $HOME\.ssh -Force; Move-Item $HOME\Downloads\ssh-key-*.key $HOME\.ssh\oracle.key
+```
+```bash
+icacls $HOME\.ssh\oracle.key /inheritance:r /grant:r "$($env:USERNAME):(R)"
+```
+```bash
+ssh -i $HOME\.ssh\oracle.key ubuntu@IP_DO_SERVIDOR
+```
+
+Responda `yes` na primeira vez. Já dentro do servidor, vire `root` para seguir o guia:
+
+```bash
+sudo -i
+```
+
+A partir daqui, siga do passo 2 em diante. Onde o guia diz `ssh root@IP_DO_SERVIDOR`, use o comando
+`ssh -i ...  ubuntu@IP_DO_SERVIDOR` e depois `sudo -i`.
+
+**Copiar a sessão do computador (alternativa do passo 4)**
+
+Na Oracle, copie para a pasta do usuário `ubuntu` e depois mova como `root`. No PowerShell:
+
+```bash
+scp -i $HOME\.ssh\oracle.key -r auth data ubuntu@IP_DO_SERVIDOR:~/
+```
+
+No servidor, como `root`:
+
+```bash
+mv /home/ubuntu/auth /home/ubuntu/data /home/bot/roleplay_bot/ && chown -R bot:bot /home/bot/roleplay_bot
+```
+
+**Atenção:** a Oracle pode recuperar instâncias gratuitas que ficam quase sem uso por vários dias.
+Como o bot usa pouca CPU, isso pode acontecer. Para evitar, a Oracle permite converter a conta para
+*Pay As You Go*: os recursos *Always Free* continuam sem custo. Faça backup das fichas de vez em quando.
+
 ## 1. Entrar no servidor
 
-Depois de criar o VPS, o provedor mostra o **IP** e a senha (ou chave) do usuário `root`.
+Se você usa a Oracle Cloud, veja a seção acima. Nos outros provedores, depois de criar o VPS, o provedor mostra o **IP** e a senha (ou chave) do usuário `root`.
 No PowerShell do Windows:
 
 ```bash
