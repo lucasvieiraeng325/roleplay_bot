@@ -32,6 +32,8 @@ Depois é só adicionar o número do bot ao grupo.
 
 Variáveis opcionais: `AUTH_DIR`, `DATA_DIR`, `LOG_LEVEL` (padrão `warn`).
 
+Para deixar o bot ligado 24 horas num servidor, veja [docs/VPS.md](docs/VPS.md).
+
 ## Comandos
 
 Os comandos começam com `!` (ou `/`). Use `!ajuda` no grupo para ver a lista.

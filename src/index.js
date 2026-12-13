@@ -94,7 +94,7 @@ async function start () {
       const code = lastDisconnect?.error?.output?.statusCode
       if (code === DisconnectReason.loggedOut) {
         console.log('❌ Sessão encerrada (logout). Apague a pasta "auth" e conecte novamente.')
-        process.exit(1)
+        process.exit(2) // código 2: o serviço do systemd não reinicia (precisa de novo QR)
       }
       console.log(`Conexão fechada (código ${code}). Reconectando...`)
       setTimeout(start, 2000)
