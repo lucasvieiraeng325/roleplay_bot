@@ -1,0 +1,139 @@
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  isJidGroup,
+  jidNormalizedUser,
+  normalizeMessageContent,
+  useMultiFileAuthState
+} from '@whiskeysockets/baileys'
+import pino from 'pino'
+import qrcode from 'qrcode-terminal'
+import { join } from 'node:path'
+import { Storage } from './storage.js'
+import { RpgBot } from './commands.js'
+
+const ROOT = new URL('..', import.meta.url).pathname
+const AUTH_DIR = process.env.AUTH_DIR || join(ROOT, 'auth')
+const DATA_DIR = process.env.DATA_DIR || join(ROOT, 'data')
+const PAIRING_NUMBER = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '')
+
+const logger = pino({ level: process.env.LOG_LEVEL || 'warn' })
+const bot = new RpgBot(new Storage(DATA_DIR))
+
+// cache curto dos metadados do grupo (para saber quem é admin)
+const metaCache = new Map()
+async function groupMeta (sock, jid) {
+  const hit = metaCache.get(jid)
+  if (hit && Date.now() - hit.at < 60_000) return hit.meta
+  const meta = await sock.groupMetadata(jid)
+  metaCache.set(jid, { meta, at: Date.now() })
+  return meta
+}
+
+function extractText (message) {
+  const m = normalizeMessageContent(message)
+  if (!m) return { text: '', mentions: [] }
+  const text = m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption || ''
+  const ctxInfo = m.extendedTextMessage?.contextInfo || m.imageMessage?.contextInfo || m.videoMessage?.contextInfo
+  const mentions = (ctxInfo?.mentionedJid || []).map(j => jidNormalizedUser(j))
+  return { text, mentions }
+}
+
+async function start () {
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
+  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }))
+
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger,
+    browser: Browsers.ubuntu('RPG Bot'),
+    markOnlineOnConnect: false,
+    syncFullHistory: false
+  })
+
+  sock.ev.on('creds.update', saveCreds)
+
+  if (PAIRING_NUMBER && !sock.authState.creds.registered) {
+    setTimeout(async () => {
+      try {
+        const code = await sock.requestPairingCode(PAIRING_NUMBER)
+        console.log(`\n🔑 Código de pareamento: ${code}\nNo WhatsApp: Aparelhos conectados > Conectar com número de telefone\n`)
+      } catch (err) {
+        console.error('Falha ao pedir código de pareamento:', err.message)
+      }
+    }, 3000)
+  }
+
+  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+    if (qr && !PAIRING_NUMBER) {
+      console.log('\nEscaneie o QR code abaixo no WhatsApp (Aparelhos conectados):\n')
+      qrcode.generate(qr, { small: true })
+    }
+    if (connection === 'open') console.log('✅ Bot conectado ao WhatsApp!')
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode
+      if (code === DisconnectReason.loggedOut) {
+        console.log('❌ Sessão encerrada (logout). Apague a pasta "auth" e conecte novamente.')
+        process.exit(1)
+      }
+      console.log(`Conexão fechada (código ${code}). Reconectando...`)
+      setTimeout(start, 2000)
+    }
+  })
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return
+    for (const msg of messages) {
+      try {
+        await onMessage(sock, msg)
+      } catch (err) {
+        logger.error({ err }, 'erro ao processar mensagem')
+      }
+    }
+  })
+}
+
+async function onMessage (sock, msg) {
+  if (!msg.message || msg.key.remoteJid === 'status@broadcast') return
+  const { text, mentions } = extractText(msg.message)
+  if (!text) return
+
+  const chatId = msg.key.remoteJid
+  const isGroup = !!isJidGroup(chatId)
+  const senderRaw = isGroup ? msg.key.participant : chatId
+  // mensagens enviadas pelo próprio número do bot também podem ser comandos
+  const sender = jidNormalizedUser(msg.key.fromMe ? (isGroup && senderRaw ? senderRaw : sock.user.id) : senderRaw)
+  const altRaw = isGroup ? msg.key.participantAlt : msg.key.remoteJidAlt
+  const senderAlt = altRaw ? jidNormalizedUser(altRaw) : undefined
+
+  const reply = await bot.handle({
+    chatId,
+    isGroup,
+    sender,
+    senderAlt,
+    pushName: msg.pushName,
+    text,
+    mentions,
+    isAdmin: async () => {
+      if (!isGroup) return false
+      const meta = await groupMeta(sock, chatId)
+      const ids = new Set([sender, senderAlt].filter(Boolean))
+      return meta.participants.some(p =>
+        p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).map(j => jidNormalizedUser(j)).some(j => ids.has(j)))
+    }
+  })
+
+  if (reply) {
+    await sock.sendMessage(chatId, { text: reply.text, mentions: reply.mentions || [] }, { quoted: msg })
+  }
+}
+
+start().catch(err => {
+  console.error(err)
+  process.exit(1)
+})
