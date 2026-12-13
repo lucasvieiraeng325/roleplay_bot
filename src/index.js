@@ -10,10 +10,11 @@ import makeWASocket, {
 import pino from 'pino'
 import qrcode from 'qrcode-terminal'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Storage } from './storage.js'
 import { RpgBot } from './commands.js'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const AUTH_DIR = process.env.AUTH_DIR || join(ROOT, 'auth')
 const DATA_DIR = process.env.DATA_DIR || join(ROOT, 'data')
 const PAIRING_NUMBER = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '')
