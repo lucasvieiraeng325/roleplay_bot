@@ -4,7 +4,8 @@ Bot de WhatsApp para administrar mesas de RPG em grupos, feito com [Baileys](htt
 
 - Rola os dados de RPG: **d4, d6, d8, d10, d12, d20 e d100**
 - Guarda a **ficha dos personagens** de cada grupo, no modelo do Acampamento Meio-Sangue
-- O **GM** define atributos, recursos e o bônus de cada deus; cada **jogador** preenche os dados do personagem, a história e o inventário
+- Cada **jogador** edita a própria ficha; toda alteração fica no histórico e o **GM** pode desfazê-la
+- O GM define o bônus e a habilidade de cada deus
 
 ## Instalação
 
@@ -30,13 +31,13 @@ PAIRING_NUMBER=5511999999999 npm start
 A sessão fica salva na pasta `auth/` e as fichas na pasta `data/` (um arquivo JSON por grupo).
 Depois é só adicionar o número do bot ao grupo.
 
-Variáveis opcionais: `AUTH_DIR`, `DATA_DIR`, `LOG_LEVEL` (padrão `warn`).
+Variáveis opcionais: `AUTH_DIR`, `DATA_DIR`, `LOG_LEVEL` (padrão `warn`) e `TIMEZONE`, o fuso dos horários do histórico (padrão `America/Sao_Paulo`).
 
 Para deixar o bot ligado 24 horas num servidor, veja [docs/VPS.md](docs/VPS.md).
 
 ## Comandos
 
-Os comandos começam com `!` (ou `/`). Use `!ajuda` no grupo para ver a lista.
+Os comandos começam com `!` (ou `/`). No grupo, `!ajuda` explica todos os comandos, com exemplos.
 
 ### Dados
 
@@ -60,6 +61,7 @@ atributos, recursos, pertences e história.
 | `!ficha` + ficha preenchida | Salva vários campos de uma vez (o modelo ou a própria ficha do bot, editada) |
 | `!ficha` / `!ficha @fulano` | Mostra a ficha (com a foto do avatar, se houver) |
 | `!fichas` | Lista os personagens do grupo |
+| `!historico` / `!historico @fulano` | Últimas alterações da ficha: quem mudou, quando e com qual comando |
 | `!nome`, `!idade`, `!nacionalidade`, `!filiacao`, `!talento` | Preenche um campo de "Sobre o personagem" |
 | `!avatar Zendaya` | Avatar em texto; também aceita uma foto com a legenda `!avatar` ou a resposta `!avatar` a uma foto |
 | `!historia` + texto | Salva a história (mínimo de 10 linhas; o bot avisa se tiver menos) |
@@ -68,9 +70,15 @@ atributos, recursos, pertences e história.
 | `!inv rem Ambrosia x1` | Remove itens |
 | `!inv limpar` | Esvazia o inventário |
 
-Cada jogador preenche "Sobre o personagem", a história e o inventário do **próprio** personagem.
-Se um jogador colar a ficha com atributos, recursos, dracmas ou reputação diferentes dos atuais,
-o bot avisa que esses campos são do GM e não os altera.
+| `!atributo Força 2, Armas 1+t` | Pontos distribuídos; `+t` soma o +1 do talento |
+| `!atributo HP 20/20, SP 10/10, MP 5/5, Slots 2` | Define os recursos |
+| `!atributo HP -5, Dracmas +50, Reputação +1` | Soma ou subtrai (o HP não passa do máximo) |
+| `!rmatributo Força` | Apaga um campo |
+
+Cada jogador edita a **própria** ficha inteira, inclusive atributos, recursos, dracmas e reputação.
+Toda alteração fica registrada no histórico (as últimas 30 de cada ficha), e o GM pode voltar a ficha
+ao estado anterior com `!desfazer`. Quando um jogador muda atributos, recursos, dracmas ou reputação,
+o bot marca o GM na resposta. Se um comando der erro no meio, nada da ficha é alterado.
 
 ### Mestre (GM)
 
@@ -80,19 +88,16 @@ o bot avisa que esses campos são do GM e não os altera.
 | `!mestre assumir` | Vira GM, se o grupo não tiver um (ou se você for admin do grupo) |
 | `!mestre @fulano` | Passa o posto de GM (GM atual ou admin do grupo) |
 | `!mestre sair` | Deixa o grupo sem GM |
-| `!atributo @fulano Força 2, Armas 1+t` | Pontos distribuídos; `+t` soma o +1 do talento |
-| `!atributo @fulano HP 20/20, SP 10/10, MP 5/5, Slots 2` | Define os recursos |
-| `!atributo @fulano HP -5, Dracmas +50, Reputação +1` | Soma ou subtrai (o HP não passa do máximo) |
-| `!ficha @fulano` + ficha preenchida | Salva a ficha inteira de um jogador, incluindo os campos do GM |
-| `!rmatributo @fulano Força` | Apaga um campo |
-| `!excluir @fulano` | Apaga a ficha |
+| `!desfazer @fulano` | Desfaz a última alteração na ficha do jogador |
+| `!desfazer @fulano 3` | Desfaz as 3 últimas alterações |
+| `!excluir @fulano` | Apaga a ficha (também pode ser desfeito com `!desfazer`) |
 | `!deus Ares Força 3, Armas 2` | Define os bônus de atributo que o deus dá aos filhos |
 | `!deus Ares Habilidade: Fúria de Ares...` | Define a habilidade dada pelo deus (pode vir junto, na última linha) |
 | `!deus Ares` / `!deuses` | Mostra os bônus de um deus / de todos |
 | `!rmdeus Ares` | Apaga os bônus do deus |
 
-O GM também pode mudar o nome, os campos de "Sobre o personagem" e o inventário de qualquer jogador
-marcando-o (ex.: `!inv add Escudo @fulano`).
+O GM também pode editar a ficha de qualquer jogador marcando-o nos comandos
+(ex.: `!atributo @fulano HP -5`, `!inv add Escudo @fulano` ou `!ficha @fulano` + ficha preenchida).
 
 ### Atributos e bônus do deus
 

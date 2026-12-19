@@ -2,47 +2,96 @@ import { roll, criticalNote, DiceError, ALLOWED_DICE } from './dice.js'
 import {
   norm, resolveField, newCharacter, migrate, parseAttrValue, applyResource, validate, attrTotal,
   parseSheet, parseItems, parseItem, formatSheet, formatAttr, formatInventory, historiaLinhas,
-  SheetError, TEMPLATE, SOBRE, MIN_HISTORIA_LINHAS, findGod, effectiveAttr, normalizeGod
+  SheetError, TEMPLATE, SOBRE, MIN_HISTORIA_LINHAS, MAX_PONTOS, findGod, effectiveAttr, normalizeGod
 } from './sheet.js'
 import { DEUSES } from './deuses.js'
 
 export { norm, parseItem }
 export const PREFIXES = ['!', '/']
 
-const HELP = `⚡ *Bot do Acampamento Meio-Sangue* ⚡
+const HELP = `⚡ *BOT DO ACAMPAMENTO MEIO-SANGUE* ⚡
+_Todos os comandos começam com_ \`!\` _(ou_ \`/\`_). Onde aparece_ \`@jogador\`_, marque a pessoa no grupo._
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
 
-🎲 *Dados* (${ALLOWED_DICE.map(d => 'd' + d).join(', ')})
-› \`!r 2d6+3\` — rola uma expressão (pode ter motivo: \`!r d20+2 ataque\`)
-› \`!d20\`, \`!3d6\`, \`!d100\` — atalhos
-› \`!r d20+forca\` — soma um atributo da sua ficha
+🎲 *DADOS*
+_Dados aceitos: ${ALLOWED_DICE.map(d => 'd' + d).join(', ')} (até 100 dados por rolagem)._
 
-📜 *Ficha*
-› \`!ficha\` / \`!ficha @jogador\` — mostra a ficha
-› \`!modelo\` — envia o modelo da ficha para copiar e preencher
-› \`!ficha\` + ficha preenchida — salva vários campos de uma vez
-› \`!fichas\` — lista os personagens do grupo
+› \`!r <dados>\` — rola uma expressão de dados, com números e mais de um tipo de dado.
+   Ex.: \`!r 2d6+3\` · \`!r 1d20+1d4-1\`
+› \`!r <dados> <motivo>\` — rola e mostra o motivo da rolagem.
+   Ex.: \`!r d20+2 ataque com a espada\`
+› \`!r d20+<atributo>\` — soma um atributo da sua ficha (com o bônus do deus). Pode escrever sem acento.
+   Ex.: \`!r d20+forca\` · \`!r d20+furtividade fugir dos guardas\`
+› \`!d20\`, \`!3d6\`, \`!d100\`, \`!d%\` — atalhos para rolar direto.
+_Num d20 sozinho, o bot avisa 20 natural (crítico) e 1 natural (falha crítica)._
+_Outros nomes:_ \`!rolar\`, \`!roll\`
 
-🏛️ *Sobre o personagem* (o próprio jogador preenche)
-› \`!nome\`, \`!idade\`, \`!nacionalidade\`, \`!filiacao\`, \`!talento\`
-› \`!avatar <texto>\` ou uma foto com a legenda \`!avatar\`
-› \`!historia <texto>\` — mínimo de ${MIN_HISTORIA_LINHAS} linhas
+📜 *FICHA*
+› \`!modelo\` — envia o modelo da ficha em branco. Copie, preencha e mande de volta começando com \`!ficha\`.
+› \`!ficha\` + ficha preenchida — salva todos os campos de uma vez. Aceita o modelo do grupo e também a ficha que o bot mostra, copiada e editada.
+   Ex.: \`!ficha\` _(na linha de baixo)_ \`Nome: Kai\` _(e assim por diante)_
+› \`!ficha\` — mostra a sua ficha.
+› \`!ficha @jogador\` — mostra a ficha de outro jogador.
+› \`!fichas\` — lista todos os personagens do grupo, com o deus de cada um.
+› \`!historico\` — mostra as últimas alterações da sua ficha: quem mudou, quando e o comando usado.
+   Ex.: \`!historico @jogador\` _(ficha de outro jogador)_
+   _Outro nome:_ \`!alteracoes\`
 
-🎒 *Inventário*
-› \`!inv\` — mostra o inventário
-› \`!inv add Poção x3, Corda\` / \`!inv rem Poção x1\` / \`!inv limpar\`
+🏛️ *SOBRE O PERSONAGEM*
+› \`!nome <nome>\` — nome do personagem. Ex.: \`!nome Kai Monteiro\`
+› \`!idade <idade>\` — Ex.: \`!idade 16\`
+› \`!nacionalidade <país>\` — Ex.: \`!nacionalidade Brasileira\`
+› \`!filiacao <deus>\` — deus pai ou mãe. Se o deus estiver na tabela (\`!deuses\`), o bônus e a habilidade entram sozinhos na ficha. Ex.: \`!filiacao Ares\`
+› \`!talento <talento>\` — Ex.: \`!talento Lutador nato\`
+› \`!avatar <texto>\` — avatar em texto. Ex.: \`!avatar Tom Holland\`
+› \`!avatar\` _(com foto)_ — mande uma foto com a legenda \`!avatar\`, ou responda a uma foto com \`!avatar\`. A foto aparece junto da ficha.
+› \`!historia <texto>\` — história do personagem, com no mínimo ${MIN_HISTORIA_LINHAS} linhas: quem era antes do acampamento, como descobriu que era semideus e como chegou ao Acampamento Meio-Sangue.
+   Ex.: \`!historia\` _(e o texto nas linhas de baixo)_
 
-👑 *Mestre (GM)*
-› \`!mestre\` / \`!mestre assumir\` / \`!mestre @jogador\`
-› \`!atributo @jogador Força 2, Agilidade 1+t\` — pontos distribuídos (\`+t\` = +1 do talento); o bônus do deus vem da filiação
-› \`!atributo @jogador HP 20/20, MP 10, Slots de feitiço 2\`
-› \`!atributo @jogador HP -5, Dracmas +50, Reputação +1\` — soma/subtrai
-› \`!rmatributo @jogador Força\` — apaga um campo
-› \`!deus Ares Força 3, Armas 2\` — define o bônus que um deus dá aos filhos
-› \`!deus Ares Habilidade: Fúria de batalha...\` — define a habilidade dada pelo deus
-› \`!deuses\` — mostra a tabela de bônus · \`!rmdeus Ares\` — apaga
-› \`!excluir @jogador\` — apaga a ficha
+⚔️ *ATRIBUTOS E RECURSOS*
+_São ${MAX_PONTOS} pontos para distribuir, mais o bônus do deus. Nenhum atributo passa de 5; só o +1 do talento passa disso. A ficha mostra a conta e avisa quando alguma regra é quebrada._
 
-_O bônus do deus é somado sozinho conforme a filiação do personagem. Atributos, recursos, dracmas e reputação são definidos pelo GM. O GM também pode editar qualquer campo marcando o jogador._`
+› \`!atributo <atributo> <pontos>\` — pontos distribuídos num atributo. O bônus do deus não precisa ser escrito.
+   Ex.: \`!atributo Força 2, Agilidade 3\`
+› \`!atributo <atributo> <pontos>+t\` — o \`+t\` soma o +1 do talento.
+   Ex.: \`!atributo Armas 1+t\`
+› \`!atributo <recurso> <valor>\` — HP, SP, MP e Slots de feitiço (pela fórmula do seu chalé).
+   Ex.: \`!atributo HP 25/25, SP 10/10, MP 5/5, Slots 1\`
+› \`!atributo <campo> +N\` ou \`-N\` — soma ou subtrai. O HP não passa do máximo e as dracmas não ficam negativas.
+   Ex.: \`!atributo HP -5\` · \`!atributo Dracmas +50, Reputação +1\`
+› \`!rmatributo <campo>\` — apaga um campo da ficha. Ex.: \`!rmatributo Forja\`
+_Atributos:_ Força, Armas, Precisão, Magia, Agilidade, Resistência, Percepção, Inteligência, Persuasão, Furtividade, Medicina, Feitiços, Alquimia, Forja
+_Outros nomes:_ \`!atributos\`, \`!attr\`, \`!rmattr\`
+
+🎒 *INVENTÁRIO*
+› \`!inv\` — mostra o seu inventário e as suas dracmas.
+› \`!inv add <itens>\` — adiciona itens, separados por vírgula. Use \`x3\` para a quantidade.
+   Ex.: \`!inv add Ambrosia x3, Espada de bronze celestial\`
+› \`!inv rem <item>\` — remove itens. Ex.: \`!inv rem Ambrosia x1\`
+› \`!inv limpar\` — esvazia o inventário.
+_Outros nomes:_ \`!inventario\` · \`adicionar\` · \`remover\`, \`usar\`, \`tirar\` · \`esvaziar\`
+
+👑 *MESTRE (GM)*
+› \`!mestre\` — mostra quem é o GM do grupo.
+› \`!mestre assumir\` — vira GM, se o grupo ainda não tiver um. Se já tiver, só um admin do grupo pode assumir.
+› \`!mestre @jogador\` — passa o posto de GM (o GM atual ou um admin do grupo).
+› \`!mestre sair\` — deixa o grupo sem GM.
+› \`!desfazer @jogador\` — desfaz a última alteração na ficha do jogador e mostra como ela ficou.
+   Ex.: \`!desfazer @jogador 3\` _(desfaz as 3 últimas; veja quais com_ \`!historico @jogador\`_)_
+   _Outro nome:_ \`!reverter\`
+› \`!deus <deus> <atributo> <bônus>\` — bônus que o deus dá aos filhos.
+   Ex.: \`!deus Ares Força 3, Armas 2\`
+› \`!deus <deus> Habilidade: <texto>\` — habilidade dada pelo deus. Pode vir na mesma mensagem, na última linha.
+   Ex.: \`!deus Ares Habilidade: Fúria de Ares — dobra o dano uma vez por missão\`
+› \`!deus <deus>\` — mostra os bônus e a habilidade de um deus. Ex.: \`!deus Ares\`
+› \`!deuses\` — mostra a tabela com todos os deuses.
+› \`!rmdeus <deus>\` — apaga o bônus de um deus. Ex.: \`!rmdeus Ares\`
+› \`!excluir @jogador\` — apaga a ficha do jogador. Também pode ser desfeito com \`!desfazer\`.
+_Outro nome:_ \`!gm\`
+
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+_Cada jogador edita a própria ficha. Toda alteração fica no histórico, e o GM pode desfazê-la. Quando um jogador muda atributos, recursos, dracmas ou reputação, o bot avisa o GM. O GM também pode editar a ficha de qualquer jogador marcando-o nos comandos (ex.:_ \`!inv add Escudo @jogador\`_)._
+_Outros nomes deste comando:_ \`!help\`, \`!comandos\``
 
 function userTag (jid) {
   return '@' + jid.split('@')[0].split(':')[0]
@@ -77,6 +126,28 @@ function splitRollArgs (args) {
 
 const SOBRE_COMMANDS = Object.fromEntries(SOBRE.map(([key]) => [key, key]))
 
+/** Comandos que mudam fichas: ficam no histórico e o GM pode desfazer. */
+const TRACKED = ['nome', 'ficha', 'atributo', 'atributos', 'attr', 'rmatributo', 'rmattr', 'excluir', 'inv',
+  'inventario', 'historia', ...Object.keys(SOBRE_COMMANDS)]
+const GM_FIELDS = ['atributos', 'recursos', 'dracmas', 'reputacao']
+const MAX_HISTORICO = 30
+const TIMEZONE = process.env.TIMEZONE || 'America/Sao_Paulo'
+
+function clone (obj) {
+  return JSON.parse(JSON.stringify(obj))
+}
+
+function summarizeCommand (text) {
+  const first = text.split('\n')[0].trim()
+  const lines = text.split('\n').length
+  const short = first.length > 60 ? first.slice(0, 57) + '…' : first
+  return lines > 1 ? `${short} (+${lines - 1} linhas)` : short
+}
+
+function formatDate (ms) {
+  return new Date(ms).toLocaleString('pt-BR', { timeZone: TIMEZONE, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
 export class RpgBot {
   constructor (storage) {
     this.storage = storage
@@ -110,8 +181,8 @@ export class RpgBot {
           return this.cmdRoll(ctx, args)
       }
 
-      const sheetCommands = ['mestre', 'gm', 'nome', 'ficha', 'fichas', 'atributo', 'atributos', 'attr',
-        'rmatributo', 'rmattr', 'excluir', 'inv', 'inventario', 'historia', 'deus', 'deuses', 'rmdeus', ...Object.keys(SOBRE_COMMANDS)]
+      const sheetCommands = ['mestre', 'gm', 'fichas', 'deus', 'deuses', 'rmdeus', 'historico', 'alteracoes',
+        'desfazer', 'reverter', ...TRACKED]
       if (!sheetCommands.includes(cmd)) return null
       if (!ctx.isGroup) return { text: 'As fichas só funcionam dentro de um grupo.' }
 
@@ -120,6 +191,27 @@ export class RpgBot {
       data.deuses ||= {}
       this.rememberAlias(ctx, data)
 
+      if (!TRACKED.includes(cmd)) return await this.dispatch(cmd, ctx, data, rest, args, mentions)
+
+      // comandos que mudam fichas: guarda o estado anterior para o GM poder desfazer
+      const before = clone(data.characters)
+      let reply
+      try {
+        reply = await this.dispatch(cmd, ctx, data, rest, args, mentions)
+      } catch (err) {
+        data.characters = before // não deixa a ficha pela metade se der erro
+        throw err
+      }
+      this.recordChanges(ctx, data, before, raw, reply)
+      return reply
+    } catch (err) {
+      if (err instanceof DiceError || err instanceof UserError || err instanceof SheetError) return { text: '⚠️ ' + err.message }
+      throw err
+    }
+  }
+
+  async dispatch (cmd, ctx, data, rest, args, mentions) {
+    {
       switch (cmd) {
         case 'mestre': case 'gm': return await this.cmdGm(ctx, data, args, mentions)
         case 'ficha': return this.cmdSheet(ctx, data, rest, args, mentions)
@@ -134,11 +226,84 @@ export class RpgBot {
         case 'deus': return this.cmdGod(ctx, data, args)
         case 'deuses': return this.cmdGods(data)
         case 'rmdeus': return this.cmdRmGod(ctx, data, args)
+        case 'historico': case 'alteracoes': return this.cmdHistory(ctx, data, args, mentions)
+        case 'desfazer': case 'reverter': return this.cmdUndo(ctx, data, args, mentions)
         default: return this.cmdText(ctx, data, SOBRE.find(([k]) => k === cmd)[1], args, mentions)
       }
-    } catch (err) {
-      if (err instanceof DiceError || err instanceof UserError || err instanceof SheetError) return { text: '⚠️ ' + err.message }
-      throw err
+    }
+  }
+
+  // ---------- histórico ----------
+
+  /** Registra, para cada ficha que mudou, o estado anterior e quem mudou. */
+  recordChanges (ctx, data, before, rawText, reply) {
+    const after = data.characters
+    data.historico ||= {}
+    let changed = false
+    let gmFieldsChanged = false
+    for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const a = before[key]
+      const b = after[key]
+      if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue
+      changed = true
+      const list = (data.historico[key] ||= [])
+      list.push({ em: Date.now(), por: ctx.sender, comando: summarizeCommand(rawText), antes: a ?? null })
+      if (list.length > MAX_HISTORICO) list.splice(0, list.length - MAX_HISTORICO)
+      if (GM_FIELDS.some(f => JSON.stringify(a?.[f] ?? null) !== JSON.stringify(b?.[f] ?? null))) gmFieldsChanged = true
+    }
+    if (!changed) return
+    this.storage.save(ctx.chatId)
+    if (reply && gmFieldsChanged && !this.isGm(ctx, data) && data.gm) {
+      reply.text += `\n\n↩️ _${userTag(data.gm)}, se precisar, desfaça com \`!desfazer @jogador\`._`
+      reply.mentions = [...(reply.mentions || []), data.gm]
+    }
+  }
+
+  histKey (data, id) {
+    for (const k of this.idsOf(data, id)) if (data.historico?.[k]?.length) return k
+    return this.charKey(data, id)
+  }
+
+  /** !historico [@jogador] */
+  cmdHistory (ctx, data, args, mentions) {
+    const id = mentions[0] || ctx.sender
+    const key = this.histKey(data, id)
+    const list = (key && data.historico?.[key]) || []
+    if (!list.length) return { text: `📜 Nenhuma alteração registrada na ficha de ${this.label(data, id)}.`, mentions: [id] }
+    const shown = list.slice(-10).reverse()
+    const lines = shown.map((e, i) => `*${i + 1}.* ${formatDate(e.em)} · ${userTag(e.por)}\n     \`${e.comando}\``)
+    const more = list.length > shown.length ? `\n_…e mais ${list.length - shown.length} alterações antigas._` : ''
+    return {
+      text: `📜 *Alterações na ficha de ${this.label(data, id)}*\n_(da mais recente para a mais antiga)_\n\n${lines.join('\n')}${more}\n\n` +
+        `↩️ _O GM desfaz com \`!desfazer @jogador\` (a última) ou \`!desfazer @jogador 3\` (as 3 últimas)._`,
+      mentions: [id, ...new Set(shown.map(e => e.por))]
+    }
+  }
+
+  /** !desfazer @jogador [quantidade]  (GM) */
+  cmdUndo (ctx, data, args, mentions) {
+    this.requireGm(ctx, data)
+    const id = mentions[0] || ctx.sender
+    const key = this.histKey(data, id)
+    const list = (key && data.historico?.[key]) || []
+    if (!list.length) throw new UserError(`Não há alterações para desfazer na ficha de ${userTag(id)}.`)
+    const n = args ? parseInt(args, 10) : 1
+    if (!Number.isInteger(n) || n < 1) throw new UserError('Use `!desfazer @jogador` ou `!desfazer @jogador 3` (quantidade de alterações).')
+    const count = Math.min(n, list.length)
+    const target = list[list.length - count]
+    const undone = list.splice(list.length - count, count)
+
+    if (target.antes) data.characters[key] = clone(target.antes)
+    else delete data.characters[key]
+    this.storage.save(ctx.chatId)
+
+    const desc = undone.reverse().map(e => `› \`${e.comando}\` _(${userTag(e.por)})_`).join('\n')
+    const head = `↩️ ${count === 1 ? 'Alteração desfeita' : `${count} alterações desfeitas`} na ficha de ${this.label(data, id)}:\n${desc}`
+    const c = data.characters[key]
+    return {
+      text: c ? `${head}\n\n${formatSheet(c, userTag(key), this.godOf(data, c))}` : `${head}\n\n_A ficha voltou a não existir._`,
+      mentions: [id, ...new Set(undone.map(e => e.por))],
+      image: c?.avatarImage ? this.storage.imagePath(c.avatarImage) : undefined
     }
   }
 
@@ -391,48 +556,21 @@ export class RpgBot {
     }
   }
 
-  /** Diz se o valor colado muda um campo (para avisar só quando o jogador tentou alterar algo do GM). */
-  fieldDiffers (c, field, value, god) {
-    const v = value.trim()
-    if (!v || /^[_\-—–.]*$/.test(v)) return false
-    try {
-      switch (field.kind) {
-        case 'atributo': {
-          const p = parseAttrValue(v)
-          if (!p || p.relative !== undefined) return !!p
-          const cur = effectiveAttr(c, field.key, god) || { deus: 0, pontos: 0, talento: 0 }
-          return p.pontos !== cur.pontos || p.talento !== cur.talento || (!god && p.deus !== cur.deus)
-        }
-        case 'recurso': return v !== String(c.recursos[field.key] ?? '')
-        case 'dracmas': case 'reputacao': return Number(v) !== c[field.kind]
-      }
-    } catch {}
-    return true
-  }
-
   cmdPasteSheet (ctx, data, rawRest, mentions) {
     const id = this.target(ctx, data, mentions)
-    const gm = this.isGm(ctx, data)
     // usa o texto original (sem remover marcações) para não estragar a história
     const entries = parseSheet(rawRest.replace(/^\s*@\d+\s*/, ''))
     if (!entries.length) throw new UserError('Não encontrei nenhum campo na ficha. Use `!modelo` para ver o formato.')
 
     const c = this.getOrCreateChar(data, id, id === ctx.sender ? ctx.pushName : null)
     const changed = []
-    const ignored = []
     for (const [field, value, opts] of entries) {
-      if (field.gm && !gm) {
-        // campos do GM: ignora se estiverem vazios ou com o valor padrão do modelo
-        if (this.fieldDiffers(c, field, value, this.godOf(data, c))) ignored.push(field.label)
-        continue
-      }
       const r = this.applyField(c, field, value, { ...opts, god: this.godOf(data, c) })
       if (r) changed.push(r)
     }
     this.storage.save(ctx.chatId)
 
     const notes = []
-    if (ignored.length) notes.push(`🔒 _Só o GM define: ${[...new Set(ignored)].join(', ')}. Esses campos não foram alterados._`)
     const n = historiaLinhas(c.historia)
     if (c.historia && n < MIN_HISTORIA_LINHAS) notes.push(`⚠️ _A história tem ${n} linhas; o mínimo é ${MIN_HISTORIA_LINHAS}._`)
     const key = this.charKey(data, id)
@@ -457,11 +595,11 @@ export class RpgBot {
   }
 
   cmdAttr (ctx, data, args, mentions) {
-    const id = this.target(ctx, data, mentions, { gmOnly: true })
+    const id = this.target(ctx, data, mentions)
     const { attrs, error } = parseAttributes(args)
     if (error) throw new UserError(error)
     if (!attrs.length) throw new UserError('Informe os campos. Ex: `!atributo @fulano Força 3+2, HP 20/20`')
-    const c = this.getOrCreateChar(data, id)
+    const c = this.getOrCreateChar(data, id, id === ctx.sender ? ctx.pushName : null)
     const changes = []
     for (const [name, raw] of attrs) {
       const field = resolveField(name)
@@ -556,7 +694,7 @@ export class RpgBot {
   }
 
   cmdRmAttr (ctx, data, args, mentions) {
-    const id = this.target(ctx, data, mentions, { gmOnly: true })
+    const id = this.target(ctx, data, mentions)
     const key = this.charKey(data, id)
     if (!key) throw new UserError(`${userTag(id)} não tem ficha.`)
     const c = data.characters[key]
@@ -583,9 +721,8 @@ export class RpgBot {
     const id = this.target(ctx, data, mentions, { gmOnly: true })
     const key = this.charKey(data, id)
     if (!key) throw new UserError(`${userTag(id)} não tem ficha.`)
-    const { name, avatarImage } = data.characters[key]
-    delete data.characters[key]
-    if (avatarImage) this.storage.removeImage(avatarImage)
+    const { name } = data.characters[key]
+    delete data.characters[key] // a imagem do avatar fica guardada para o !desfazer
     this.storage.save(ctx.chatId)
     return { text: `🗑️ Ficha${name ? ` de *${name}*` : ''} (${userTag(id)}) excluída.`, mentions: [id] }
   }
