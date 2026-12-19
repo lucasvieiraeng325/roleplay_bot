@@ -85,9 +85,12 @@ o bot marca o GM na resposta. Se um comando der erro no meio, nada da ficha é a
 | Comando | O que faz |
 |---|---|
 | `!mestre` | Mostra quem é o GM |
-| `!mestre assumir` | Vira GM, se o grupo não tiver um (ou se você for admin do grupo) |
-| `!mestre @fulano` | Passa o posto de GM (GM atual ou admin do grupo) |
+| `!mestre assumir` | Um admin do grupo vira o GM |
+| `!mestre @fulano` | Nomeia o GM (só um admin do grupo ou o GM atual) |
 | `!mestre sair` | Deixa o grupo sem GM |
+
+Só os **admins do grupo** do WhatsApp e o **GM atual** podem nomear um GM. Um jogador comum não
+consegue virar GM sozinho, nem quando o grupo ainda não tem um.
 | `!desfazer @fulano` | Desfaz a última alteração na ficha do jogador |
 | `!desfazer @fulano 3` | Desfaz as 3 últimas alterações |
 | `!excluir @fulano` | Apaga a ficha (também pode ser desfeito com `!desfazer`) |

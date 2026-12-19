@@ -18,7 +18,8 @@ function setup () {
   const storage = new Storage(dir)
   const bot = new RpgBot(storage)
   const send = (sender, text, mentions = [], extra = {}) =>
-    bot.handle({ chatId: G, isGroup: true, sender, text, mentions, pushName: 'X', isAdmin: async () => false, ...extra })
+    // nos testes, o GM também é admin do grupo
+    bot.handle({ chatId: G, isGroup: true, sender, text, mentions, pushName: 'X', isAdmin: async () => sender === GM, ...extra })
   return { bot, storage, send, dir }
 }
 
@@ -306,4 +307,25 @@ test('histórico e desfazer', async () => {
   assert.match(r.text, /2 alterações desfeitas[\s\S]*voltou a não existir/)
   assert.match((await send(P1, '!historico')).text, /Nenhuma alteração/)
   assert.match((await send(GM, '!desfazer @222 x', [P1])).text, /Não há alterações/)
+})
+
+test('só admin do grupo ou o GM atual nomeia o GM', async () => {
+  const { send } = setup()
+  // sem GM: jogador comum não assume nem se nomeia
+  assert.match((await send(P1, '!mestre assumir')).text, /Só um admin do grupo pode assumir/)
+  assert.match((await send(P1, '!mestre @222', [P1])).text, /Apenas um admin do grupo ou o GM atual/)
+  assert.match((await send(P1, '!mestre')).text, /ainda não tem GM\. Um admin/)
+
+  // admin nomeia um jogador que não é admin
+  assert.match((await send(GM, '!mestre @222', [P1])).text, /@222 agora é o GM/)
+  assert.match((await send(GM, '!mestre @222', [P1])).text, /já é o GM/)
+  // outro jogador não toma o posto
+  assert.match((await send(P2, '!mestre assumir')).text, /O GM atual é @222/)
+  assert.match((await send(P2, '!mestre @333', [P2])).text, /Apenas um admin/)
+  // o GM atual passa o posto
+  assert.match((await send(P1, '!mestre @333', [P2])).text, /@333 agora é o GM/)
+  assert.match((await send(P1, '!mestre @222', [P1])).text, /Apenas um admin/)
+  // o admin pode assumir a qualquer momento
+  assert.match((await send(GM, '!mestre assumir')).text, /@111 agora é o GM/)
+  assert.match((await send(GM, '!mestre sair')).text, /sem GM/)
 })

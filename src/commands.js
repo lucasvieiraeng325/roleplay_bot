@@ -73,8 +73,8 @@ _Outros nomes:_ \`!inventario\` · \`adicionar\` · \`remover\`, \`usar\`, \`tir
 
 👑 *MESTRE (GM)*
 › \`!mestre\` — mostra quem é o GM do grupo.
-› \`!mestre assumir\` — vira GM, se o grupo ainda não tiver um. Se já tiver, só um admin do grupo pode assumir.
-› \`!mestre @jogador\` — passa o posto de GM (o GM atual ou um admin do grupo).
+› \`!mestre assumir\` — um admin do grupo vira o GM.
+› \`!mestre @jogador\` — nomeia o GM. Só um admin do grupo ou o GM atual pode usar.
 › \`!mestre sair\` — deixa o grupo sem GM.
 › \`!desfazer @jogador\` — desfaz a última alteração na ficha do jogador e mostra como ela ficou.
    Ex.: \`!desfazer @jogador 3\` _(desfaz as 3 últimas; veja quais com_ \`!historico @jogador\`_)_
@@ -131,6 +131,7 @@ const TRACKED = ['nome', 'ficha', 'atributo', 'atributos', 'attr', 'rmatributo',
   'inventario', 'historia', ...Object.keys(SOBRE_COMMANDS)]
 const GM_FIELDS = ['atributos', 'recursos', 'dracmas', 'reputacao']
 const MAX_HISTORICO = 30
+const NO_GM_HINT = 'Um admin do grupo pode assumir com `!mestre assumir` ou nomear alguém com `!mestre @jogador`.'
 const TIMEZONE = process.env.TIMEZONE || 'America/Sao_Paulo'
 
 function clone (obj) {
@@ -345,7 +346,7 @@ export class RpgBot {
   }
 
   requireGm (ctx, data) {
-    if (!data.gm) throw new UserError('Este grupo ainda não tem GM. Use `!mestre assumir`.')
+    if (!data.gm) throw new UserError(`Este grupo ainda não tem GM. ${NO_GM_HINT}`)
     if (!this.isGm(ctx, data)) throw new UserError('Apenas o GM pode fazer isso.')
   }
 
@@ -410,17 +411,29 @@ export class RpgBot {
 
   // ---------- mestre ----------
 
+  /**
+   * Só um admin do grupo ou o GM atual pode nomear um GM.
+   *   !mestre                mostra o GM
+   *   !mestre @jogador       nomeia o GM (admin ou GM atual)
+   *   !mestre assumir        o próprio admin vira GM
+   *   !mestre sair           o GM deixa o posto
+   */
   async cmdGm (ctx, data, args, mentions) {
     const sub = norm(args)
     if (mentions.length) {
-      if (!this.isGm(ctx, data) && !(await ctx.isAdmin())) throw new UserError('Apenas o GM atual ou um admin do grupo pode definir o GM.')
+      if (!this.isGm(ctx, data) && !(await ctx.isAdmin())) throw new UserError('Apenas um admin do grupo ou o GM atual pode definir o GM.')
+      if (this.sameUser(data, data.gm, mentions[0])) return { text: `${userTag(mentions[0])} já é o GM.`, mentions: [mentions[0]] }
       data.gm = mentions[0]
       this.storage.save(ctx.chatId)
       return { text: `👑 ${userTag(data.gm)} agora é o GM do grupo!`, mentions: [data.gm] }
     }
     if (sub === 'assumir') {
       if (this.isGm(ctx, data)) return { text: 'Você já é o GM.' }
-      if (data.gm && !(await ctx.isAdmin())) throw new UserError(`O GM atual é ${userTag(data.gm)}. Só um admin do grupo pode assumir no lugar dele.`)
+      if (!(await ctx.isAdmin())) {
+        throw new UserError(data.gm
+          ? `O GM atual é ${userTag(data.gm)}. Só um admin do grupo pode assumir no lugar dele, ou o GM pode passar o posto com \`!mestre @jogador\`.`
+          : 'Só um admin do grupo pode assumir como GM. Peça a um admin para usar `!mestre assumir` ou `!mestre @jogador`.')
+      }
       data.gm = ctx.sender
       this.storage.save(ctx.chatId)
       return { text: `👑 ${userTag(ctx.sender)} agora é o GM do grupo!`, mentions: [ctx.sender] }
@@ -429,11 +442,12 @@ export class RpgBot {
       this.requireGm(ctx, data)
       data.gm = null
       this.storage.save(ctx.chatId)
-      return { text: 'O grupo está sem GM. Use `!mestre assumir` para assumir.' }
+      return { text: `O grupo está sem GM. ${NO_GM_HINT}` }
     }
-    if (!data.gm) return { text: 'Este grupo ainda não tem GM. Use `!mestre assumir`.' }
+    if (!data.gm) return { text: `Este grupo ainda não tem GM. ${NO_GM_HINT}` }
     return { text: `👑 O GM do grupo é ${userTag(data.gm)}.`, mentions: [data.gm] }
   }
+
 
   // ---------- ficha ----------
 
