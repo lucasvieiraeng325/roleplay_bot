@@ -28,7 +28,8 @@ export class Storage {
   saveImage (groupId, userId, buffer) {
     const dir = join(this.dir, 'avatars')
     mkdirSync(dir, { recursive: true })
-    const name = `${groupId}_${userId}`.replace(/[^a-zA-Z0-9_.-]/g, '_') + '.jpg'
+    // um arquivo por versão, para o !desfazer poder voltar à imagem anterior
+    const name = `${groupId}_${userId}_${Date.now()}`.replace(/[^a-zA-Z0-9_.-]/g, '_') + '.jpg'
     writeFileSync(join(dir, name), buffer)
     return name
   }

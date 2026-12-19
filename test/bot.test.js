@@ -105,7 +105,7 @@ test('fluxo completo de GM e jogadores', async () => {
   assert.match((await send(P1, '!modelo')).text, /SOBRE O PERSONAGEM/)
   assert.match((await send(GM, '!mestre assumir')).text, /agora é o GM/)
 
-  // jogador cola a ficha: campos do GM são ignorados
+  // jogador cola a ficha inteira, inclusive atributos; o GM é avisado
   const pasted = await send(P1, TEMPLATE
     .replace('Nome:', 'Nome: Lia Castro')
     .replace('Idade:', 'Idade: 15')
@@ -113,7 +113,9 @@ test('fluxo completo de GM e jogadores', async () => {
     .replace('Força:', 'Força: 3+2')
     .replace('Inventário: -', 'Inventário: Adaga, Ambrosia x2') + HISTORIA)
   assert.match(pasted.text, /Ficha de \*Lia Castro\*/)
-  assert.match(pasted.text, /Só o GM define: Força/)
+  assert.match(pasted.text, /Força:\* 5 _\(3 do deus \+ 2 pontos\)_/)
+  assert.match(pasted.text, /@111, se precisar, desfaça com `!desfazer @jogador`/)
+  assert.ok(pasted.mentions.includes(GM))
   assert.match(pasted.text, /Filho\(a\) de Atena/)
   assert.match(pasted.text, /◦ Ambrosia x2/)
 
@@ -123,11 +125,14 @@ test('fluxo completo de GM e jogadores', async () => {
   assert.match((await send(P1, '!historia Era uma vez.')).text, /mínimo é 10/)
   assert.match((await send(P1, '!historia\n' + HISTORIA)).text, /10 linhas\)\.$/)
   assert.match((await send(P2, '!nome @222 Outro', [P1])).text, /próprio personagem/)
-  assert.match((await send(P1, '!atributo @222 Força 3+2', [P1])).text, /Apenas o GM/)
+  assert.match((await send(P1, '!atributo Força 3+1')).text, /Força: 5 .* → 4 .*[\s\S]*!desfazer/)
+  assert.match((await send(P2, '!atributo @222 Força 5', [P1])).text, /próprio personagem/)
+  assert.doesNotMatch((await send(P1, '!inv add Corda')).text, /desfazer/) // inventário não chama o GM
 
   // GM define atributos e recursos
   const r = await send(GM, '!atributo @222 Força 3+2, Inteligência 0+4+1, HP 20/20, Slots 2', [P1])
-  assert.match(r.text, /Força: 5 _\(3 do deus \+ 2 pontos\)_/)
+  assert.match(r.text, /Força: 4 _\(3 do deus \+ 1 ponto\)_ → 5 _\(3 do deus \+ 2 pontos\)_/)
+  assert.doesNotMatch(r.text, /desfazer/) // mudança feita pelo GM não gera aviso
   assert.match(r.text, /Inteligência: 5 _\(4 pontos \+ 1 do talento\)_/)
   assert.match((await send(GM, '!atributo @222 HP -7, Dracmas +50, Reputação +1', [P1])).text, /20\/20 → 13\/20[\s\S]*0 → 50[\s\S]*0 → 1/)
   assert.match((await send(GM, '!atributo @222 Dracmas -100', [P1])).text, /insuficientes/)
@@ -245,7 +250,7 @@ test('bônus e habilidade dos deuses', async () => {
 
   // a ficha formatada colada de volta não estraga nada
   const again = await send(P1, '!ficha\n' + sheet)
-  assert.doesNotMatch(again.text, /Só o GM define/)
+  assert.match(again.text, /Ficha de \*Kai\* \(@222\) salva/)
 
   // trocar a filiação troca o bônus
   await send(P1, '!filiacao Atena')
@@ -259,4 +264,46 @@ test('bônus e habilidade dos deuses', async () => {
   assert.match((await send(GM, '!rmdeus Atena')).text, /apagado/)
   assert.doesNotMatch((await send(P1, '!ficha')).text, /HERANÇA/)
   assert.ok(new Storage(storage.dir).get(G).deuses.Ares.habilidade)
+})
+
+test('histórico e desfazer', async () => {
+  const { send, storage } = setup()
+  await send(GM, '!mestre assumir')
+  await send(P1, '!nome Lia')
+  await send(P1, '!atributo Força 2, HP 20/20, Dracmas 10')
+  await send(P1, '!atributo Força 5, Dracmas 9999')
+  await send(P1, '!inv add Ambrosia x2')
+
+  const hist = await send(P2, '!historico @222', [P1])
+  assert.match(hist.text, /\*1\.\* .* @222\n {5}`!inv add Ambrosia x2`/)
+  assert.match(hist.text, /\*4\.\* .*\n {5}`!nome Lia`/)
+
+  // só o GM desfaz
+  assert.match((await send(P1, '!desfazer')).text, /Apenas o GM/)
+  assert.match((await send(GM, '!desfazer @333', [P2])).text, /Não há alterações/)
+
+  let r = await send(GM, '!desfazer @222', [P1])
+  assert.match(r.text, /Alteração desfeita[\s\S]*!inv add Ambrosia x2/)
+  assert.match(r.text, /Inventário:\* —/)
+
+  r = await send(GM, '!desfazer @222', [P1])
+  assert.match(r.text, /Força:\* 2\n/)
+  assert.match(r.text, /Dracmas:\* 10\n/)
+
+  // erro no meio do comando não deixa a ficha pela metade nem entra no histórico
+  assert.match((await send(P1, '!atributo Força 4, Carisma 2')).text, /não existe/)
+  assert.match((await send(P1, '!ficha')).text, /Força:\* 2\n/)
+  assert.equal(storage.get(G).historico[P1].length, 2)
+
+  // GM apaga a ficha e desfaz
+  await send(GM, '!excluir @222', [P1])
+  assert.match((await send(P1, '!ficha')).text, /ainda não tem ficha/)
+  r = await send(GM, '!desfazer @222', [P1])
+  assert.match(r.text, /LIA/)
+
+  // desfazer várias de uma vez até antes de a ficha existir
+  r = await send(GM, '!desfazer @222 10', [P1])
+  assert.match(r.text, /2 alterações desfeitas[\s\S]*voltou a não existir/)
+  assert.match((await send(P1, '!historico')).text, /Nenhuma alteração/)
+  assert.match((await send(GM, '!desfazer @222 x', [P1])).text, /Não há alterações/)
 })
